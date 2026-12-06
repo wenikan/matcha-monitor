@@ -26,10 +26,9 @@ HEADERS = {
 
 def send_telegram(msg):
     try:
-        req.post(
-            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
-            json={"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "HTML"},
-            timeout=10
+       
+        r = req.post(...)
+print(f"Telegram: {r.status_code} {r.text[:200]}")
         )
     except Exception as e:
         print(f"Telegram 發送失敗: {e}")
@@ -41,6 +40,7 @@ def fetch_with_requests():
         raise Exception(f"HTTP {r.status_code}")
     soup = BeautifulSoup(r.text, "html.parser")
     products = soup.select("li.product, article.product")
+    print(f"DEBUG status={r.status_code} len={len(r.text)} items={len(products)} outofstock={sum('outofstock' in p.get('class', []) for p in products)}")
     if not products:
         raise Exception("找不到商品元素")
     result = {}
