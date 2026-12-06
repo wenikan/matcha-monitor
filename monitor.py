@@ -182,9 +182,9 @@ def save_state(state):
 
 if __name__ == "__main__":
     loop_mode = os.environ.get("LOOP_MODE", "false").lower() == "true"
-    diag = (os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-            or os.environ.get("DEBUG_NOTIFY", "").lower() == "true")
-
+    #diag = (os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+    #       or os.environ.get("DEBUG_NOTIFY", "").lower() == "true")
+        diag = False
     try:
         sess = make_session()
     except Exception as e:
