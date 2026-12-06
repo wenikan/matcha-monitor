@@ -10,6 +10,7 @@ NAMES_ZH = {
     "Kiwami Choan": "極長安", "Choan": "長安",
     "Unkaku": "雲鶴", "Tenju": "天授", "Eiju": "栄寿",
 }
+
 URL = "https://www.marukyu-koyamaen.co.jp/english/shop/products/catalog/matcha/principal"
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
@@ -24,14 +25,21 @@ HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 
+
 def send_telegram(msg):
+    """發送並檢查回應；失敗會明確印出原因。"""
     try:
-       
-        r = req.post(...)
-print(f"Telegram: {r.status_code} {r.text[:200]}")
+        r = req.post(
+            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
+            json={"chat_id": TELEGRAM_CHAT_ID, "text": msg, "parse_mode": "HTML"},
+            timeout=10,
         )
+        print(f"Telegram: {r.status_code} {r.text[:200]}")
+        return r.ok
     except Exception as e:
         print(f"Telegram 發送失敗: {e}")
+        return False
+
 
 def fetch_with_requests():
     from bs4 import BeautifulSoup
@@ -40,7 +48,6 @@ def fetch_with_requests():
         raise Exception(f"HTTP {r.status_code}")
     soup = BeautifulSoup(r.text, "html.parser")
     products = soup.select("li.product, article.product")
-    print(f"DEBUG status={r.status_code} len={len(r.text)} items={len(products)} outofstock={sum('outofstock' in p.get('class', []) for p in products)}")
     if not products:
         raise Exception("找不到商品元素")
     result = {}
@@ -49,7 +56,10 @@ def fetch_with_requests():
         if name_el:
             name = name_el.get_text(strip=True)
             result[name] = "sold_out" if "outofstock" in p.get("class", []) else "in_stock"
+    print(f"DEBUG requests: len={len(r.text)} items={len(result)} "
+          f"sold_out={sum(v == 'sold_out' for v in result.values())}")
     return result
+
 
 def fetch_with_playwright():
     from playwright.sync_api import sync_playwright
@@ -68,22 +78,38 @@ def fetch_with_playwright():
             return results;
         }""")
         browser.close()
-        return {p["name"]: ("sold_out" if p["outofstock"] else "in_stock") for p in products}
+    result = {p["name"]: ("sold_out" if p["outofstock"] else "in_stock") for p in products}
+    print(f"DEBUG playwright: items={len(result)} "
+          f"sold_out={sum(v == 'sold_out' for v in result.values())}")
+    return result
+
 
 def detect_method():
     print("偵測最佳抓取方式...")
     try:
         result = fetch_with_requests()
-        print(f"✅ 直接抓取成功，找到 {len(result)} 個商品，不需要瀏覽器！")
+        print(f"✅ 直接抓取成功，找到 {len(result)} 個商品")
         return "requests"
     except Exception as e:
         print(f"❌ 直接抓取失敗（{e}），改用 Playwright")
         return "playwright"
 
+
 def fetch_and_parse(method):
-    if method == "requests":
-        return fetch_with_requests()
-    return fetch_with_playwright()
+    if method == "playwright":
+        return fetch_with_playwright()
+    result = fetch_with_requests()
+    # 保險：requests 完全看不到缺貨時，用真瀏覽器交叉比對
+    if "sold_out" not in result.values():
+        try:
+            pw = fetch_with_playwright()
+            if pw and "sold_out" in pw.values():
+                print("⚠️ requests 看不到缺貨，但 Playwright 看得到 → 採用 Playwright 結果")
+                return pw
+        except Exception as e:
+            print(f"Playwright 交叉比對失敗: {e}")
+    return result
+
 
 def format_status(current):
     in_stock = [NAMES_ZH.get(n, n) for n, s in current.items() if s == "in_stock"]
@@ -95,14 +121,13 @@ def format_status(current):
         lines.append("❌ 缺貨：" + "、".join(sold_out))
     return "\n".join(lines)
 
+
 def check(old_state, method):
     current_products = fetch_and_parse(method)
     now = datetime.now(TZ)
     now_str = now.strftime("%m/%d %H:%M")
-
     old_products = old_state.get("products", {})
     restock_at = dict(old_state.get("restock_at", {}))
-
     newly_in_stock = []
     remind_list = []
     newly_sold_out = []
@@ -129,17 +154,16 @@ def check(old_state, method):
     if newly_in_stock:
         names = "、".join(NAMES_ZH.get(n, n) for n in newly_in_stock)
         send_telegram(f"🍵 <b>補貨了！快去買！</b>\n\n✅ 新補貨：{names}\n\n{status_text}\n\n🔗 {URL}\n⏰ {now_str}")
-
     if remind_list:
         lines = "\n".join(f"✅ {NAMES_ZH.get(n, n)}（補貨 {m} 分鐘）" for n, m in remind_list)
         send_telegram(f"⏰ <b>還有貨！</b>\n\n{lines}\n\n{status_text}\n\n🔗 {URL}\n⏰ {now_str}")
-
     if newly_sold_out:
         names = "、".join(NAMES_ZH.get(n, n) for n in newly_sold_out)
         send_telegram(f"😢 <b>{names} 賣完了</b>\n\n{status_text}\n⏰ {now_str}")
 
     print(f"[{now_str}] [{method}] {current_products}")
     return {"products": current_products, "restock_at": restock_at}
+
 
 def load_state():
     if not os.path.exists(STATE_FILE):
@@ -150,13 +174,18 @@ def load_state():
         return {"products": saved, "restock_at": {}}
     return saved
 
+
 def save_state(state):
     with open(STATE_FILE, "w") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
 
+
 if __name__ == "__main__":
     method = detect_method()
     loop_mode = os.environ.get("LOOP_MODE", "false").lower() == "true"
+    # 手動執行（Run workflow）或設 DEBUG_NOTIFY=true 時，傳診斷訊息到 Telegram
+    diag = (os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            or os.environ.get("DEBUG_NOTIFY", "").lower() == "true")
 
     if loop_mode:
         print(f"🍵 監控啟動，每 {CHECK_INTERVAL} 秒檢查一次...")
@@ -169,5 +198,16 @@ if __name__ == "__main__":
             time.sleep(CHECK_INTERVAL)
     else:
         state = load_state()
-        new_state = check(state, method)
+        try:
+            new_state = check(state, method)
+        except Exception as e:
+            send_telegram(f"⚠️ 抹茶監控抓取失敗：{e}")
+            raise
         save_state(new_state)
+        if diag:
+            cur = new_state["products"]
+            n_out = sum(v == "sold_out" for v in cur.values())
+            send_telegram(
+                f"🔧 <b>診斷</b>\n方式：{method}\n商品數：{len(cur)}\n缺貨數：{n_out}\n\n"
+                f"{format_status(cur)}\n\n（收到這則 = Telegram 正常）"
+            )
