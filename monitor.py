@@ -23,7 +23,14 @@ HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
+    "Cache-Control": "no-cache",
+    "Pragma": "no-cache",
 }
+
+
+def busted_url():
+    """加時間參數繞過 CDN / 頁面快取"""
+    return f"{URL}?nocache={int(time.time())}"
 
 
 def send_telegram(msg):
@@ -43,7 +50,10 @@ def send_telegram(msg):
 
 def fetch_with_requests():
     from bs4 import BeautifulSoup
-    r = req.get(URL, headers=HEADERS, timeout=15)
+    r = req.get(busted_url(), headers=HEADERS, timeout=15)
+    print("DEBUG headers:", {k: v for k, v in r.headers.items()
+          if k.lower() in ("age", "date", "last-modified", "x-cache", "cf-cache-status",
+                           "x-cache-status", "server", "cache-control", "via")})
     if r.status_code != 200:
         raise Exception(f"HTTP {r.status_code}")
     soup = BeautifulSoup(r.text, "html.parser")
@@ -56,6 +66,8 @@ def fetch_with_requests():
         if name_el:
             name = name_el.get_text(strip=True)
             result[name] = "sold_out" if "outofstock" in p.get("class", []) else "in_stock"
+    print("DEBUG li-classes:", [" ".join(p.get("class", [])) for p in products[:3]])
+    print("DEBUG 'sold out' 出現次數:", r.text.lower().count("sold out"))
     print(f"DEBUG requests: len={len(r.text)} items={len(result)} "
           f"sold_out={sum(v == 'sold_out' for v in result.values())}")
     return result
@@ -66,7 +78,7 @@ def fetch_with_playwright():
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page(user_agent=HEADERS["User-Agent"])
-        page.goto(URL, wait_until="networkidle", timeout=30000)
+        page.goto(busted_url(), wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(3000)
         products = page.evaluate("""() => {
             const results = [];
