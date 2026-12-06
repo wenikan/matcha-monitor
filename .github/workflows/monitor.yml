@@ -15,7 +15,7 @@ concurrency:
 jobs:
   monitor:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
 
@@ -25,17 +25,16 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
-          pip install playwright beautifulsoup4
-
-      - name: Install Playwright browser
-        run: playwright install --with-deps chromium
+        run: pip install requests beautifulsoup4
 
       - name: Run monitor
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SHOP_USER: ${{ secrets.SHOP_USER }}
+          SHOP_PASS: ${{ secrets.SHOP_PASS }}
+          SESSION_COOKIE: ${{ secrets.SESSION_COOKIE }}
+          LOGIN_URL: ${{ secrets.LOGIN_URL }}
         run: python monitor.py
 
       - name: Commit state
