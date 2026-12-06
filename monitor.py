@@ -211,5 +211,5 @@ if __name__ == "__main__":
         if diag:
             cur = new_state["products"]
             n_out = sum(v == "sold_out" for v in cur.values())
-            #send_telegram(f"🔧 <b>診斷</b>\n商品數：{len(cur)}\n缺貨數：{n_out}\n\n"
-            #              f"{format_status(cur)}\n\n（缺貨數 > 0 = 登入成功）")
+            send_telegram(f"🔧 <b>診斷</b>\n商品數：{len(cur)}\n缺貨數：{n_out}\n\n"
+                          f"{format_status(cur)}\n\n（缺貨數 > 0 = 登入成功）")
