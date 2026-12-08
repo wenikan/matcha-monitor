@@ -12,11 +12,6 @@
     "Isuzu": "in_stock",
     "Aoarashi": "in_stock"
   },
-  "restock_at": {
-    "Kiwami Choan": "2026-12-07T23:40:13.300526+08:00",
-    "Wako": "2026-12-07T23:40:13.300526+08:00",
-    "Tenju": "2026-12-07T23:40:13.300526+08:00",
-    "Choan": "2026-12-07T23:40:13.300526+08:00"
-  },
+  "restock_at": {},
   "auth_warned": true
 }
